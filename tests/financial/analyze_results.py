@@ -23,8 +23,13 @@ LABEL = {
     "ohlcv__learned_wavelet_no_warmup": "LWT",
 }
 ORDER = ["Raw-Features", "Db4", "LWT", "LWT-Warm"]
+# LWT-Warm era "#9b59c8", violeta vizinho do "#7570b3" da LWT: separados quase
+# só por saturação, as duas curvas da equity ficavam indistinguíveis em
+# projeção --- justamente o par cuja diferença os resultados discutem. Trocado
+# pelo magenta da paleta Dark2, que se separa da LWT, do Db4 e do laranja do
+# CDI ("#e67e22"). Os demais tons permanecem os originais do Dark2.
 COLORS = {"Raw-Features": "#888", "OHLCV-direct": "#bbb",
-          "Db4": "#1b9e77", "LWT": "#7570b3", "LWT-Warm": "#9b59c8"}
+          "Db4": "#1b9e77", "LWT": "#7570b3", "LWT-Warm": "#e7298a"}
 
 # ----------------------------------------------------------------- load
 rows = []
@@ -200,7 +205,13 @@ def cdi_cumreturn(dates):
 
 plt.figure(figsize=(7.2, 3.6))
 # Build a date axis from real OOS dates (last L trading days of any ticker CSV).
-DATA_DIR = Path(__file__).resolve().parents[2] / "data"
+# parents[2]/"data" não existe neste repositório: os CSVs de preço ficam em
+# tests/financial/data_raw. Sem encontrá-los, _all_dates fica None, o eixo x cai
+# para índice inteiro e a linha do CDI é silenciosamente omitida --- a figura
+# sai sem anos e sem referência. O caminho antigo permanece como fallback.
+DATA_DIR = Path(__file__).resolve().parent / "data_raw"
+if not DATA_DIR.exists():
+    DATA_DIR = Path(__file__).resolve().parents[2] / "data"
 _ref_csv = next(DATA_DIR.glob("*.csv"), None)
 if _ref_csv is not None:
     _all_dates = pd.to_datetime(pd.read_csv(_ref_csv)["Date"])
@@ -221,15 +232,21 @@ for cond in present:
         xax = np.arange(L)
     if _xax_ref is None:
         _xax_ref = xax
-    ax_eq.plot(xax, np.exp(mu) - 1, label=cond, color=COLORS[cond], lw=1.6)
+    # Escala LOG do retorno acumulado (mu já é a soma dos log-retornos), em vez
+    # de exp(mu)-1. Em retorno simples, distâncias verticais iguais significam
+    # variações percentuais diferentes conforme o nível da curva, o que faz a
+    # curva mais alta parecer mais volátil só por estar mais alta --- viés que
+    # contamina qualquer leitura comparativa de drawdown. Em log, a mesma
+    # distância vertical é a mesma variação relativa em qualquer nível.
+    ax_eq.plot(xax, mu, label=cond, color=COLORS[cond], lw=1.6)
 
-# Add nominal CDI reference line
+# Add nominal CDI reference line (também em log, para ficar na mesma escala)
 if _xax_ref is not None and isinstance(_xax_ref[0], (np.datetime64, pd.Timestamp)):
-    ax_eq.plot(_xax_ref, cdi_cumreturn(_xax_ref),
+    ax_eq.plot(_xax_ref, np.log1p(cdi_cumreturn(_xax_ref)),
                label="CDI (nominal)", color="#e67e22", lw=1.4, ls="--", dashes=(4, 2))
 
 ax_eq.axhline(0, ls="--", c="k", lw=0.6)
-ax_eq.set_ylabel("Mean cumulative return")
+ax_eq.set_ylabel("Mean cumulative log return")
 ax_eq.set_xlabel("Year")
 if _all_dates is not None:
     ax_eq.xaxis.set_major_locator(mdates.YearLocator())
